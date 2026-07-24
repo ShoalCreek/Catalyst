@@ -1,0 +1,21 @@
+node_modules/
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# local data + secrets
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+data/qbo_token.json
+.env
+.env.local
+
+# fixtures pulled from live APIs (may contain church financial data)
+data/fixtures/*.local.json
+
+npm-debug.log*
+.DS_Store
