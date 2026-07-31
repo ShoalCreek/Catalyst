@@ -14,6 +14,7 @@ import {
 import type { Category, MetricDef } from '../lib/metricCatalog';
 import type { Granularity, PeriodPoint } from '../lib/rollup';
 import { formatPeriodLabel, formatValue } from '../lib/format';
+import Scorecard from './Scorecard';
 
 type CatalogEntry = MetricDef & { hasData: boolean };
 
@@ -76,43 +77,6 @@ function ChartTooltip({ active, payload, label, unit }: any) {
   );
 }
 
-function Highlight({ label, value, previous, unit }: { label: string; value: number | null; previous: number | null; unit: string }) {
-  const delta = value !== null && previous !== null && previous !== 0 ? ((value - previous) / previous) * 100 : null;
-  return (
-    <div
-      style={{
-        background: 'var(--surface)',
-        border: '1px solid var(--border)',
-        borderRadius: 10,
-        padding: '14px 16px',
-        minWidth: 160,
-        flex: '1 1 160px',
-      }}
-    >
-      <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.4, color: 'var(--text-muted)' }}>{label}</div>
-      {value === null ? (
-        <div style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 6 }}>No data yet</div>
-      ) : (
-        <>
-          <div style={{ fontSize: 24, fontWeight: 700, marginTop: 4 }}>{formatValue(value, unit)}</div>
-          {delta !== null && (
-            <div style={{ fontSize: 12, marginTop: 2, color: delta >= 0 ? 'var(--success)' : 'var(--series-8)' }}>
-              {delta >= 0 ? '▲' : '▼'} {Math.abs(delta).toFixed(1)}% vs prior period
-            </div>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
-const HEADLINE_METRICS: { source: string; metric: string; label: string }[] = [
-  { source: 'pco', metric: 'giving_total_usd', label: 'Giving' },
-  { source: 'pco', metric: 'attendance_count', label: 'Attendance' },
-  { source: 'website', metric: 'sessions', label: 'Website Sessions' },
-  { source: 'mailchimp', metric: 'opens', label: 'Email Opens' },
-];
-
 export default function Dashboard() {
   const { start, end } = useDateRange();
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
@@ -120,7 +84,6 @@ export default function Dashboard() {
   const [granularity, setGranularity] = useState<Granularity>('week');
   const [data, setData] = useState<MetricResponse | null>(null);
   const [showTable, setShowTable] = useState(false);
-  const [highlights, setHighlights] = useState<Record<string, MetricResponse | null>>({});
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -145,22 +108,6 @@ export default function Dashboard() {
         setLoading(false);
       });
   }, [selectedKey, granularity, start, end]);
-
-  useEffect(() => {
-    Promise.all(
-      HEADLINE_METRICS.map(({ source, metric }) =>
-        fetch(`/api/metrics?source=${source}&metric=${metric}&granularity=month&start=${start}&end=${end}`)
-          .then((r) => r.json())
-          .catch(() => null),
-      ),
-    ).then((results) => {
-      const map: Record<string, MetricResponse | null> = {};
-      HEADLINE_METRICS.forEach((h, i) => {
-        map[metricKey(h.source, h.metric)] = results[i];
-      });
-      setHighlights(map);
-    });
-  }, [start, end]);
 
   const grouped = useMemo(() => {
     const byCategory: Record<string, CatalogEntry[]> = {};
@@ -190,17 +137,12 @@ export default function Dashboard() {
         </p>
       </header>
 
-      <section style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 28 }}>
-        {HEADLINE_METRICS.map((h) => {
-          const key = metricKey(h.source, h.metric);
-          const resp = highlights[key];
-          const series = resp?.series ?? [];
-          const value = series.length ? series[series.length - 1].value : null;
-          const previous = series.length > 1 ? series[series.length - 2].value : null;
-          const unit = catalog.find((c) => c.source === h.source && c.metric === h.metric)?.unit ?? 'count';
-          return <Highlight key={key} label={h.label} value={value} previous={previous} unit={unit} />;
-        })}
-      </section>
+      <Scorecard />
+
+      <h2 style={{ fontSize: 15, margin: '0 0 4px' }}>Explore a metric</h2>
+      <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 16px' }}>
+        Drill into any tracked metric's full history -- useful for prep, not needed to run the meeting.
+      </p>
 
       <section
         style={{
