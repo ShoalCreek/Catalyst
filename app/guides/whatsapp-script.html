@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Business Builder: WhatsApp voice-note script</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; color: #1d1d1b; max-width: 680px; margin: 0 auto; padding: 12px; }
+  h1 { color: #1e4d3a; } .msg { background: #dcf8c6; border-radius: 10px; padding: 10px 12px; margin: 10px 0; white-space: pre-wrap; }
+  .meta { font-size: 13px; color: #6b665c; } button { font: inherit; padding: 4px 10px; margin-top: 6px; }
+  .bar { position: sticky; top: 0; background: #fff; padding: 6px 0; }
+</style>
+</head>
+<body>
+<h1>WhatsApp voice-note script</h1>
+<p>For coaches working with builders who prefer to speak rather than read or type. Send one message at a time. The builder answers with a voice note. You listen, then type the answers into the app on their behalf.</p>
+<ol>
+  <li>Send no more than 2 or 3 questions a day. Field tasks need a week.</li>
+  <li>Read each question aloud as your own voice note in the builder's language. Use the text below as your guide. Translate the idea, not word for word.</li>
+  <li>After each answer, send back a short voice note: "I heard you say ... Is that right?"</li>
+  <li>Do not write names of churches, groups or faith words in WhatsApp if the builder lives in a sensitive place. Say "your work" or "the groups".</li>
+</ol>
+<div class="bar"><label>Language <select id="lang"><option value="en">English</option><option value="fr">Français</option><option value="sw">Kiswahili</option></select></label></div>
+<div id="msgs"></div>
+<script src="../js/data.js"></script>
+<script>
+  const e = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function render() {
+    const lang = document.getElementById('lang').value;
+    const steps = STEPS.filter(s => !s.review);
+    document.getElementById('msgs').innerHTML = steps.map((s, i) => {
+      const text = `(${i + 1}/${steps.length}) ${s.title}\n\n${s.q[lang] || s.q.en}${s.example ? `\n\nExample: ${s.example}` : ''}`;
+      return `<div class="meta">${s.fieldTask ? 'FIELD TASK: give the builder a week. ' : ''}${s.tiers ? `Only for ${s.tiers.join(' and ')} tier.` : ''}</div>
+        <div class="msg">${e(text)}</div><button data-i="${i}">Copy</button>`;
+    }).join('');
+    document.querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
+      navigator.clipboard.writeText(b.previousElementSibling.textContent).then(() => { b.textContent = 'Copied'; });
+    });
+  }
+  document.getElementById('lang').onchange = render;
+  render();
+</script>
+</body>
+</html>
