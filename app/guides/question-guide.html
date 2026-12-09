@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Business Builder: printed question guide</title>
+<style>
+  @page { size: A4; margin: 14mm; }
+  body { font: 11pt/1.45 Georgia, serif; color: #1d1d1b; max-width: 182mm; margin: 0 auto; padding: 10px; }
+  h1, h2, h3 { font-family: Arial, sans-serif; } h1 { color: #1e4d3a; margin-bottom: 4px; }
+  .bar { position: sticky; top: 0; background: #1e4d3a; color: #fff; padding: 8px; font-family: Arial; display: flex; gap: 10px; align-items: center; }
+  .bar button, .bar select { font: inherit; padding: 4px 10px; }
+  @media print { .bar { display: none; } }
+  .step { page-break-inside: avoid; border-top: 2px solid #f2c14e; padding-top: 6px; margin-top: 14px; }
+  .q { font-weight: bold; font-size: 12pt; } .tr { font-style: italic; color: #2f6b52; margin: 2px 0; }
+  .ex { background: #eef5f0; padding: 4px 8px; font-size: 10pt; margin: 4px 0; }
+  .f { margin: 6px 0; } .line { border-bottom: 1px solid #999; height: 22px; }
+  .tag { background: #f2c14e; padding: 0 6px; font-family: Arial; font-size: 9pt; font-weight: bold; }
+  .tier { font-family: Arial; font-size: 9pt; color: #8a5a00; }
+</style>
+</head>
+<body>
+<div class="bar"><button onclick="print()">Print</button>
+  <label>Second language <select id="lang"><option value="none">English only</option><option value="fr">Français</option><option value="sw" selected>Kiswahili</option></select></label></div>
+<h1>Business Builder: question guide</h1>
+<p>Use this guide if you cannot use the app. Write your answers on these pages, or answer out loud while a helper writes. Then give the pages to your coach, who will type them into the app.</p>
+<p><strong>Name:</strong> ______________________ &nbsp; <strong>Coach:</strong> ______________________ &nbsp; <strong>Date started:</strong> ____________</p>
+<div id="steps"></div>
+<script src="../js/data.js"></script>
+<script>
+  const e = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function lines(n) { return Array.from({ length: n }, () => '<div class="line"></div>').join(''); }
+  function fieldBlock(f) {
+    if (f.coach || f.type === 'photo') return f.type === 'photo' ? `<div class="f">☐ ${e(f.label)} (take a photo and send it to your coach)</div>` : '';
+    if (f.type === 'tier') return `<div class="f"><b>${e(f.label)}:</b> ☐ Low labor (0 to 2 workers) ☐ Mid labor (3 to 10 workers) ☐ Scalable (only with 12 months of profit in a business you ran)</div>`;
+    if (f.type === 'model') return `<div class="f"><b>Business type:</b> ${MODELS.map(m => '☐ ' + e(m.name)).join(' &nbsp; ')}</div>`;
+    if (f.type === 'deal') return `<div class="f"><b>Way of sharing:</b> ☐ Loan ☐ Revenue share ☐ Equity (scalable only)</div>`;
+    if (f.type === 'months') return `<div class="f"><b>${e(f.label)}:</b> ${MONTHS.map(m => '☐ ' + m).join(' ')}</div>`;
+    if (f.type === 'check') return `<div class="f">☐ ${e(f.label)}</div>`;
+    if (f.type === 'list') return `<div class="f"><b>${e(f.label)}</b> (${f.item.map(i => e(i.label)).join(' / ')})${lines(5)}</div>`;
+    if (f.type === 'textarea') return `<div class="f"><b>${e(f.label)}</b>${lines(4)}</div>`;
+    return `<div class="f"><b>${e(f.label)}:</b> <span style="display:inline-block;width:45%;border-bottom:1px solid #999">&nbsp;</span></div>`;
+  }
+  function render() {
+    const lang = document.getElementById('lang').value;
+    document.getElementById('steps').innerHTML = STEPS.filter(s => !s.review).map((s, i) => `
+      <div class="step"><h3>${i + 1}. ${e(s.title)} ${s.fieldTask ? '<span class="tag">FIELD TASK</span>' : ''} ${s.tiers ? `<span class="tier">(only for ${s.tiers.join(' and ')} tier)</span>` : ''}</h3>
+      <p class="q">${e(s.q.en)}</p>${lang !== 'none' ? `<p class="tr">${e(s.q[lang])}</p>` : ''}
+      ${s.example ? `<div class="ex"><b>Example:</b> ${e(s.example)}</div>` : ''}
+      ${s.fields.map(fieldBlock).join('')}</div>`).join('');
+  }
+  document.getElementById('lang').onchange = render;
+  render();
+</script>
+</body>
+</html>
