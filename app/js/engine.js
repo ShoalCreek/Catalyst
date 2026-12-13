@@ -11,6 +11,9 @@ function modelOf(s) {
 }
 
 function startupTotal(s) { return sumList(s.startupItems, 'amount'); }
+// A cash reserve in the start-up list is money kept, not money spent.
+const isReserve = item => /reserve|working capital/i.test(item.name || '');
+function startupSpend(s) { return sumList((s.startupItems || []).filter(i => !isReserve(i)), 'amount'); }
 function payrollTotal(s) { return (s.team || []).reduce((t, r) => t + num(r.count || 1) * num(r.wage), 0); }
 function fixedTotal(s) { return sumList(s.fixedCosts, 'amount'); }
 function gap(s) { return Math.max(0, num(s.monthlyNeed) - num(s.currentIncome)); }
@@ -44,7 +47,7 @@ function unitOpenings(s) {
 
 const SCENARIOS = {
   expected: { name: 'Expected', volume: 1, unitCost: 1, fixed: 1 },
-  bad: { name: 'Bad year', volume: 0.7, unitCost: 1.15, fixed: 1.15 },
+  bad: { name: 'Bad case', volume: 0.7, unitCost: 1.15, fixed: 1.15 },
   good: { name: 'Good year', volume: 1.15, unitCost: 1, fixed: 1 },
 };
 
@@ -66,7 +69,7 @@ function project(s, scenarioKey = 'expected') {
   const startMonth = new Date().getMonth(); // calendar month for seasons
 
   let cash = amount + num(s.ownContribution);
-  if (s.tier !== 'scalable') cash -= perUnitStartup;
+  if (s.tier !== 'scalable') cash -= startupSpend(s);
   const openingCash = cash;
 
   // deal state
@@ -79,6 +82,7 @@ function project(s, scenarioKey = 'expected') {
   const rsPct = num(s.revSharePct || 6) / 100;
   const cap = amount * (num(s.capMultiple) || 1.5);
   let rsPaid = 0;
+  const rsGrace = num(s.rsGraceMonths);
   const eqPct = num(s.equityPct || 30) / 100;
   const payout = num(s.payoutPct || 50) / 100;
   let yearProfit = 0;
@@ -89,10 +93,10 @@ function project(s, scenarioKey = 'expected') {
     const growth = year === 1 ? 1 : year === 2 ? 1 + g1 : (1 + g1) * (1 + g2);
     const cal = (startMonth + t - 1) % 12;
     const season = slowMonths.includes(cal) ? 0.75 : 1;
-    let units = 0, activeUnits = 0, startupSpend = 0;
+    let units = 0, activeUnits = 0, unitSpend = 0;
     openings.forEach(o => {
       if (t < o.month) return;
-      if (t === o.month && !o.existing && s.tier === 'scalable') startupSpend += perUnitStartup;
+      if (t === o.month && !o.existing && s.tier === 'scalable') unitSpend += perUnitStartup;
       const age = t - o.month;
       const ramp = o.existing ? 1 : (age < m.ramp.length ? m.ramp[age] : 1);
       units += full * season * ramp * growth;
@@ -113,7 +117,7 @@ function project(s, scenarioKey = 'expected') {
         payment = Math.min(amort, balance + interest);
         balance = balance + interest - payment;
       }
-    } else if (deal === 'revshare' && rsPaid < cap) {
+    } else if (deal === 'revshare' && rsPaid < cap && t > rsGrace) {
       payment = Math.min(revenue * rsPct, cap - rsPaid);
       rsPaid += payment;
     } else if (deal === 'equity') {
@@ -123,8 +127,8 @@ function project(s, scenarioKey = 'expected') {
         yearProfit = 0;
       }
     }
-    cash += net - payment - startupSpend;
-    months.push({ t, year, units, activeUnits, revenue, cogs, fixed, ownerPay, operating, tax: taxAmt, net, payment, startupSpend, cash, toBuilder: ownerPay + Math.max(0, net - payment) });
+    cash += net - payment - unitSpend;
+    months.push({ t, year, units, activeUnits, revenue, cogs, fixed, ownerPay, operating, tax: taxAmt, net, payment, startupSpend: unitSpend, cash, toBuilder: ownerPay + Math.max(0, net - payment) });
   }
 
   const sumBy = (rows, k) => rows.reduce((a, x) => a + x[k], 0);
@@ -154,8 +158,9 @@ function project(s, scenarioKey = 'expected') {
 
   return {
     scenario: sc.name, months, years, quarters, openingCash,
-    breakEvenMonth: first(x => x.net - x.payment >= 0 && x.t > 0),
-    sustainMonth: g > 0 ? first(x => x.toBuilder >= g) : 1,
+    breakEvenMonth: (() => { let lastNeg = 0; months.forEach(x => { if (x.net - x.payment < 0) lastNeg = x.t; }); return lastNeg >= 36 ? null : lastNeg + 1; })(),
+    // first month from which the builder's income from the business stays at or above the gap
+    sustainMonth: g > 0 ? (() => { let lastBelow = 0; months.forEach(x => { if (x.toBuilder < g) lastBelow = x.t; }); return lastBelow >= 36 ? null : lastBelow + 1; })() : 1,
     minCash: Math.min(openingCash, ...months.map(x => x.cash)),
     totalPaid, outstanding,
     investorMultiple: amount > 0 ? totalPaid / amount : 0,
@@ -212,8 +217,14 @@ function runChecks(s) {
 
   // common costs
   const names = (s.fixedCosts || []).map(c => String(c.name || '').toLowerCase()).join(' ') + ' ' + (s.team || []).map(t => String(t.role || '').toLowerCase()).join(' ');
-  const missing = m.commonCosts.filter(c => !c.split(/ or | and /).some(w => names.includes(w.split(' ')[0])));
-  if (missing.length) add('warn', 'costs', `Businesses like this usually pay for: ${missing.join(', ')}. Did you include them?`);
+  const SAME = { transport: ['fuel', 'motorbike', 'delivery', 'vehicle'], power: ['electric', 'gas', 'fuel'], 'machine repairs': ['repair'], 'property tax': ['rates'] };
+  const staffWords = /worker|attendant|stylist|caretaker|supervisor/;
+  const missing = m.commonCosts.filter(c => {
+    if (staffWords.test(c) && (s.team || []).some(t => t.role)) return false;
+    const words = c.split(/ or | and /).map(w => w.split(' ')[0]).concat(SAME[c] || []);
+    return !words.some(w => names.includes(w));
+  });
+  if (missing.length) add('warn', 'costs', `Businesses like this usually pay for: ${missing.join(', ')}. Check each one is counted, either in your cost per unit or in your monthly costs.`);
   if (!num(s.ownerPay) && hasTeam(s)) add('warn', 'costs', 'No pay for yourself. Who pays you for the hours you give?');
 
   // startup and ask
@@ -231,9 +242,9 @@ function runChecks(s) {
   if (price > 0 && num(s.normal) > 0) {
     const e = project(s, 'expected'), b = project(s, 'bad');
     if (!e.sustainMonth) add('warn', 'volume', `In 3 years the business never reaches your monthly gap of ${fmt(gap(s))}. Consider a different model or a smaller gap.`);
-    else add('ok', 'volume', `The business covers your monthly gap in month ${e.sustainMonth}.`);
+    else add('ok', 'volume', `The business covers your monthly gap every month from month ${e.sustainMonth}.`);
     if (e.minCash < 0) add('block', 'volume', `Cash runs out (lowest point ${fmt(e.minCash)}). Ask for more, put in more, or lower costs.`);
-    if (b.minCash < 0) add('warn', 'volume', `In a bad year cash goes down to ${fmt(b.minCash)}. Plan a reserve.`);
+    if (b.minCash < 0) add('warn', 'volume', `In the bad case (sales 30% lower, costs 15% higher) cash goes down to ${fmt(b.minCash)}. Plan a reserve and a price response.`);
     if (s.dealType === 'loan' && e.years[1].payment > Math.max(0, e.years[1].net) * 0.6) add('warn', 'deal', 'Loan payments take more than 60% of profit in year 2. The loan may be too big or too fast.');
     if (num(s.busy) < num(s.normal) || num(s.normal) < num(s.slow)) add('warn', 'volume', 'Slow day should be less than normal, and normal less than busy.');
   }

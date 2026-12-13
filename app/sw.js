@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION whenever any file changes so phones pick up the new version.
-const VERSION = 'bb-v1';
+const VERSION = 'bb-v2';
 const FILES = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'js/data.js', 'js/engine.js', 'js/store.js', 'js/exports.js', 'js/app.js',

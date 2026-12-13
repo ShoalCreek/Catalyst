@@ -359,6 +359,7 @@ const STEPS = [
       { key: 'graceMonths', type: 'number', label: 'Months before the first payment (grace)', placeholder: '6', showIf: s => s.dealType === 'loan' },
       { key: 'termMonths', type: 'number', label: 'Months to repay after the grace', placeholder: '30', showIf: s => s.dealType === 'loan' },
       { key: 'revSharePct', type: 'number', label: 'Percent of sales paid to the partner', placeholder: '6', showIf: s => s.dealType === 'revshare' },
+      { key: 'rsGraceMonths', type: 'number', label: 'Months before the first payment (while the business starts)', placeholder: '0', showIf: s => s.dealType === 'revshare' },
       { key: 'capMultiple', type: 'number', label: 'Stop paying when the partner gets back this many times their money', placeholder: '1.5', showIf: s => s.dealType === 'revshare' },
       { key: 'equityPct', type: 'number', label: 'Percent of the business the partner owns', placeholder: '30', showIf: s => s.dealType === 'equity' },
       { key: 'payoutPct', type: 'number', label: 'Percent of yearly profit paid out to owners', placeholder: '50', showIf: s => s.dealType === 'equity' },

@@ -220,7 +220,7 @@ function afterHtml(kind) {
       <table class="mini"><tr><th></th><th>Year 1</th><th>Year 2</th><th>Year 3</th></tr>
       <tr><td>Sales</td>${y.map(x => `<td>${fmt(x.revenue)}</td>`).join('')}</tr>
       <tr><td>Profit</td>${y.map(x => `<td>${fmt(x.net)}</td>`).join('')}</tr></table>
-      <p>${p.sustainMonth ? `The business covers your monthly gap in <strong>month ${p.sustainMonth}</strong>.` : '<strong>The business does not cover your monthly gap within 3 years.</strong>'}</p></div>`;
+      <p>${p.sustainMonth ? `The business covers your monthly gap every month from <strong>month ${p.sustainMonth}</strong>.` : '<strong>The business does not cover your monthly gap within 3 years.</strong>'}</p></div>`;
   }
   if (kind === 'dealPreview' && S.dealType && num(S.amountRequested)) {
     const p = project(S, 'expected');

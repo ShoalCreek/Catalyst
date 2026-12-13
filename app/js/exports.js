@@ -24,7 +24,7 @@ const Docs = (() => {
   function dealTerms(s) {
     const amt = num(s.amountRequested);
     if (s.dealType === 'loan') return `Loan of ${both(s, amt)} at ${num(s.interestRate || 8)}% a year. Interest only for the first ${s.graceMonths === undefined || s.graceMonths === '' ? 6 : num(s.graceMonths)} months, then repaid in ${num(s.termMonths) || 30} equal monthly payments.`;
-    if (s.dealType === 'revshare') return `Revenue share: ${both(s, amt)} repaid as ${num(s.revSharePct || 6)}% of monthly sales until the investor receives ${num(s.capMultiple) || 1.5} times the amount (${both(s, amt * (num(s.capMultiple) || 1.5))}).`;
+    if (s.dealType === 'revshare') return `Revenue share: ${both(s, amt)} repaid as ${num(s.revSharePct || 6)}% of monthly sales${num(s.rsGraceMonths) ? `, starting after ${num(s.rsGraceMonths)} months,` : ''} until the investor receives ${num(s.capMultiple) || 1.5} times the amount (${both(s, amt * (num(s.capMultiple) || 1.5))}).`;
     if (s.dealType === 'equity') return `Equity: ${both(s, amt)} for ${num(s.equityPct || 30)}% of the business. ${num(s.payoutPct || 50)}% of yearly profit paid out to owners. Requires a registered company and a shareholder agreement.`;
     return 'Terms to be agreed.';
   }
@@ -37,7 +37,8 @@ const Docs = (() => {
   const baseCss = `
     *{box-sizing:border-box} body{font-family:Georgia,'Times New Roman',serif;color:#1d1d1b;margin:0;line-height:1.45;font-size:11pt}
     h1,h2,h3,.sans{font-family:'Helvetica Neue',Arial,sans-serif} h1{font-size:22pt;margin:0 0 4pt} h2{font-size:13pt;margin:16pt 0 6pt;color:#1e4d3a;border-bottom:1px solid #d8d2c4;padding-bottom:3pt} h3{font-size:11pt;margin:10pt 0 4pt}
-    p{margin:0 0 6pt} table{border-collapse:collapse;width:100%;font-family:Arial,sans-serif;font-size:8.5pt;margin:4pt 0 8pt} th,td{border-bottom:1px solid #e4dfd3;padding:3pt 4pt;text-align:right} th:first-child,td:first-child{text-align:left} th{background:#f3efe6}
+    p{margin:0 0 6pt} table{border-collapse:collapse;width:100%;font-family:Arial,sans-serif;font-size:8.5pt;margin:4pt 0 8pt} th,td{border-bottom:1px solid #e4dfd3;padding:3pt 4pt;text-align:right} th:first-child,td:first-child{text-align:left} table:not(.wrap) td:not(:first-child),table:not(.wrap) th:not(:first-child){white-space:nowrap} table.wrap td{text-align:left;vertical-align:top} table.wrap td:first-child{width:30%;font-weight:bold} th{background:#f3efe6}
+    .label{background:#b3261e;color:#fff;font:bold 10pt Arial,sans-serif;text-align:center;padding:5pt;letter-spacing:.5pt}
     .usd{color:#6b665c;font-size:.9em} .muted{color:#6b665c} .small{font-size:9pt}
     .draftmark{position:fixed;top:40%;left:0;right:0;text-align:center;font:bold 90pt Arial;color:rgba(200,60,40,.12);transform:rotate(-25deg);pointer-events:none;z-index:9}
     .toolbar{position:sticky;top:0;background:#1e4d3a;color:#fff;padding:8px 12px;font-family:Arial;display:flex;gap:10px;align-items:center;z-index:10}
@@ -49,9 +50,17 @@ const Docs = (() => {
 
   const shell = (s, title, css, body) => `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(title)}</title><style>${baseCss}${css}</style></head><body>
     <div class="toolbar"><button onclick="print()">Print or save as PDF</button><span>${e(title)}</span></div>
-    ${draft(s) ? '<div class="draftmark">DRAFT</div>' : ''}${body}</body></html>`;
+    ${s.docLabel && !/class="slide"/.test(body) ? `<div class="label">${e(s.docLabel)}</div>` : ''}${draft(s) ? '<div class="draftmark">DRAFT</div>' : ''}${body}</body></html>`;
 
   const signoffLine = s => s.coachSignoff ? `Reviewed and signed off by coach ${e(s.coachName || '')} on ${new Date(s.coachSignoffDate || Date.now()).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}.` : 'DRAFT: not yet signed off by a coach.';
+
+  // Largest 5 start-up items, the rest grouped, so the one-pager stays on one page.
+  function topItems(s) {
+    const items = (s.startupItems || []).filter(i => i.name).slice().sort((a, b) => num(b.amount) - num(a.amount));
+    if (items.length <= 6) return items;
+    const rest = items.slice(5);
+    return items.slice(0, 5).concat([{ name: `Other (${rest.length} items)`, amount: rest.reduce((t, i) => t + num(i.amount), 0) }]);
+  }
 
   function quotes(s) {
     return T(s, 'quotes').split(/\n+/).filter(Boolean).slice(0, 3).map(q => `<blockquote>${e(q)}</blockquote>`).join('');
@@ -71,18 +80,18 @@ const Docs = (() => {
         <h2>Evidence</h2><p><strong>${fmt(s.interviewsYes)} of ${fmt(s.interviews)}</strong> people interviewed said they would buy.</p>${quotes(s).split('</blockquote>')[0]}${quotes(s) ? '</blockquote>' : ''}
       </div><div>
         <h2>The ask</h2><p><strong>${both(s, s.amountRequested)}</strong></p><p class="small">${dealTerms(s)}</p>
-        <h3>Use of funds</h3><table>${(s.startupItems || []).filter(i => i.name).map(i => `<tr><td>${e(i.name)}</td><td>${money(s, i.amount)}</td></tr>`).join('')}<tr><th>Total${s.tier === 'scalable' ? ' per new unit' : ''}</th><th>${money(s, f.start)}</th></tr></table>
+        <h3>Use of funds</h3><table>${topItems(s).map(i => `<tr><td>${e(i.name)}</td><td>${money(s, i.amount)}</td></tr>`).join('')}<tr><th>Total${s.tier === 'scalable' ? ' per new unit' : ''}</th><th>${money(s, f.start)}</th></tr></table>
         <h2>Three numbers</h2>
         <div class="kpis"><div class="kpi"><b>${f.p.breakEvenMonth ? 'Month ' + f.p.breakEvenMonth : 'Not in 3 yrs'}</b><span>Break-even</span></div>
         <div class="kpi"><b>${usd(s, y[2].net)}</b><span>Year 3 profit</span></div>
         <div class="kpi"><b>${f.p.sustainMonth ? 'Month ' + f.p.sustainMonth : 'Not in 3 yrs'}</b><span>Funds the monthly gap</span></div></div>
-        <p class="small">Bad-year case (sales down 30%, costs up 15%): year 3 profit ${usd(s, f.b.years[2].net)}; lowest cash ${usd(s, f.b.minCash)}.</p>
+        <p class="small">Bad case (sales 30% lower and costs 15% higher for all 3 years): year 3 profit ${usd(s, f.b.years[2].net)}; lowest cash ${usd(s, f.b.minCash)}.</p>
         <h2>Reporting</h2><p class="small">Monthly report with sales, costs, profit, cash and a photo of the record book, sent on ${e(s.reportDay || 'the 5th')} of each month.</p>
       </div></div>
       <p class="small muted foot">${signoffLine(s)} Figures in ${e(s.currency)} converted at ${e(s.fx)} = US$1. Projections are estimates by a first-time builder, checked against benchmarks for this type of business.</p>
     </main>`;
     const css = `@page{size:A4;margin:12mm} .page{max-width:190mm;margin:0 auto;padding:8mm 0} .top{display:flex;justify-content:space-between;gap:12pt;align-items:flex-start;border-bottom:3pt solid #f2c14e;padding-bottom:6pt;margin-bottom:8pt} .portrait{width:34mm;height:34mm;object-fit:cover}
-      .cols{display:grid;grid-template-columns:1fr 1fr;gap:14pt} .cols h2:first-child{margin-top:4pt} body{font-size:10pt} .foot{margin-top:10pt;border-top:1px solid #d8d2c4;padding-top:4pt}`;
+      .cols{display:grid;grid-template-columns:1fr 1fr;gap:14pt} .cols h2:first-child{margin-top:4pt} body{font-size:9.5pt;line-height:1.35} h2{font-size:11.5pt;margin:9pt 0 4pt} h1{font-size:20pt} td,th{padding:2pt 4pt} .kpi b{font-size:12pt} .foot{margin-top:8pt;border-top:1px solid #d8d2c4;padding-top:4pt} @media print{.page{padding:0}}`;
     return shell(s, `${s.businessName || 'Proposal'}: one-page summary`, css, body);
   }
 
@@ -90,7 +99,7 @@ const Docs = (() => {
   function deck(s, photos) {
     const f = facts(s);
     const y = f.p.years;
-    const slide = (n, title, inner, photo) => `<section class="slide"><div class="sn sans">${n} / 12</div><h1>${title}</h1><div class="sb ${photo ? 'withphoto' : ''}"><div>${inner}</div>${photo || ''}</div></section>`;
+    const slide = (n, title, inner, photo) => `<section class="slide">${s.docLabel ? `<div class="slabel">${e(s.docLabel)}</div>` : ''}<div class="sn sans">${n} / 12</div><h1>${title}</h1><div class="sb ${photo ? 'withphoto' : ''}"><div>${inner}</div>${photo || ''}</div></section>`;
     const teamRows = (s.team || []).filter(t => t.role).map(t => `<tr><td>${e(t.role)}</td><td>${fmt(t.count || 1)}</td><td>${money(s, t.wage)}</td></tr>`).join('');
     const slides = [
       slide(1, e(s.businessName), `<p class="lead">${e(f.m.name)} in ${e(s.town)}, ${e(s.country)}</p><p>Led by ${e(s.name)}</p>${story(s, f)}`, img(photos, 'photoBuilder')),
@@ -105,22 +114,22 @@ const Docs = (() => {
       slide(8, '3-year projection', `<table><tr><th></th><th>Year 1</th><th>Year 2</th><th>Year 3</th></tr>
         <tr><td>Sales</td>${y.map(x => `<td>${usd(s, x.revenue)}</td>`).join('')}</tr>
         <tr><td>Profit</td>${y.map(x => `<td>${usd(s, x.net)}</td>`).join('')}</tr>
-        <tr><td>Profit, bad year</td>${f.b.years.map(x => `<td>${usd(s, x.net)}</td>`).join('')}</tr>
+        <tr><td>Profit, bad case</td>${f.b.years.map(x => `<td>${usd(s, x.net)}</td>`).join('')}</tr>
         <tr><td>Cash at year end</td>${y.map(x => `<td>${usd(s, x.cash)}</td>`).join('')}</tr></table>
         <p>Break-even: ${f.p.breakEvenMonth ? 'month ' + f.p.breakEvenMonth : 'not within 3 years'}. Covers the builder's monthly gap: ${f.p.sustainMonth ? 'month ' + f.p.sustainMonth : 'not within 3 years'}.</p>`),
       slide(9, 'Who runs it', `<p class="lead">Daily manager: ${e(s.dailyManager)}. ${e(s.name)} gives ${fmt(s.ownerHours)} hours a week.</p><p>${P(s, 'opsDesc')}</p>
         ${teamRows ? `<table><tr><th>Role</th><th>People</th><th>Pay per month</th></tr>${teamRows}</table>` : ''}
         ${T(s, 'cashControls') ? `<h3>Cash controls</h3><p>${P(s, 'cashControls')}</p>` : ''}
         ${s.tier === 'scalable' ? `<h3>Growth plan</h3><p>Units: ${fmt(s.unitsY1)} by end of year 1, ${fmt(s.unitsY2)} by year 2, ${fmt(s.unitsY3)} by year 3. ${P(s, 'growthTriggers')}</p>` : ''}`),
-      slide(10, 'Risks and responses', `<table><tr><th>Risk</th><th>Response</th></tr>${(s.risks || []).filter(r => r.risk).map(r => `<tr><td>${e(r.risk)}</td><td style="text-align:left">${e(r.plan)}</td></tr>`).join('')}</table>`),
+      slide(10, 'Risks and responses', `<table class="wrap"><tr><th>Risk</th><th>Response</th></tr>${(s.risks || []).filter(r => r.risk).map(r => `<tr><td>${e(r.risk)}</td><td style="text-align:left">${e(r.plan)}</td></tr>`).join('')}</table>`),
       slide(11, 'The deal and reporting', `<p class="lead">${dealTerms(s)}</p><p>Expected paid to the investor within 3 years: ${both(s, f.p.totalPaid)} (${f.p.investorMultiple.toFixed(2)} times)${f.p.outstanding > 1 ? `; ${both(s, f.p.outstanding)} still due after year 3` : ''}.</p>
         <h3>Monthly reporting promise</h3><p>Sales, costs, profit, cash and a photo of the record book, sent on ${e(s.reportDay || 'the 5th')} of each month.</p>`),
       slide(12, s.includeImpact !== false ? 'The impact' : 'Summary', `${s.includeImpact !== false ? `<p class="lead">When this business covers ${both(s, f.gap)} a month, ${e(s.name)} can keep serving ${num(s.groups) ? fmt(s.groups) + ' groups' : 'the work'} without depending on outside gifts.</p>` : ''}
         <p>${signoffLine(s)}</p>${s.coachNotes ? `<h3>Coach's note</h3><p>${e(s.coachNotes)}</p>` : ''}<p class="small muted">Figures converted at ${e(s.fx)} ${e(s.currency)} = US$1. Projections are estimates checked against benchmarks.</p>`),
     ];
     const css = `@page{size:254mm 143mm;margin:0} body{background:#ccc} .slide{width:254mm;height:143mm;background:#fff;margin:8mm auto;padding:12mm 16mm;position:relative;overflow:hidden;page-break-after:always;break-after:page}
-      @media print{body{background:#fff}.slide{margin:0}} .slide h1{font-size:24pt;color:#1e4d3a;border-bottom:3pt solid #f2c14e;padding-bottom:4pt;margin-bottom:8pt} .sn{position:absolute;right:16mm;top:6mm;font-size:8pt;color:#6b665c}
-      .sb{font-size:12pt} .sb.withphoto{display:grid;grid-template-columns:1fr 70mm;gap:10mm} .sb.withphoto img{width:70mm;height:85mm;object-fit:cover} .lead{font-size:15pt} .sb table{font-size:10pt} ul{margin:0 0 8pt}`;
+      @media print{body{background:#fff}.slide{margin:0}} .slide h1{font-size:24pt;color:#1e4d3a;border-bottom:3pt solid #f2c14e;padding-bottom:4pt;margin-bottom:8pt} .sn{position:absolute;right:16mm;top:6mm;font-size:8pt;color:#6b665c} .slabel{position:absolute;left:16mm;top:5mm;font:bold 8pt Arial,sans-serif;color:#b3261e}
+      .sb{font-size:12pt} .sb.withphoto{display:grid;grid-template-columns:1fr 70mm;gap:10mm} .sb.withphoto img{width:70mm;height:85mm;object-fit:cover} .lead{font-size:15pt} .sb table{font-size:10pt} .sb table.wrap{font-size:9pt} ul{margin:0 0 8pt}`;
     return shell(s, `${s.businessName || 'Proposal'}: pitch deck`, css, slides.join(''));
   }
 
@@ -177,7 +186,7 @@ const Docs = (() => {
         <li>Sales at full speed: slow ${fmt(s.slow)}, normal ${fmt(s.normal)}, busy ${fmt(s.busy)} ${e(s.unitName)} per ${f.m.period}${f.m.period === 'day' ? `, ${num(s.daysPerWeek) || 6} days a week` : ''} (builder's estimate, weighted 25/50/25).</li>
         <li>Ramp-up from the model library for a new ${e(f.m.name.toLowerCase())}: ${f.m.ramp.map(pct).join(', ')} of full speed in months 1 to ${f.m.ramp.length}.</li>
         <li>Slow months (sales at 75%): ${(s.slowMonths || []).map(k => MONTHS[k]).join(', ') || 'none given'}. Growth: ${pct(f.m.growth[0])} in year 2, ${pct(f.m.growth[1])} in year 3 (library benchmark).</li>
-        <li>Tax on profit: ${num(s.taxRate)}%. Bad year: sales down 30%, unit and fixed costs up 15%. Good year: sales up 15%.</li>
+        <li>Tax on profit: ${num(s.taxRate)}%. Bad case: sales 30% lower and unit and fixed costs 15% higher, for all 3 years, with no price increase. Good case: sales 15% higher.</li>
         <li>Sources: price, costs and volumes from the builder and field work; ramp, growth and margin ranges from starter benchmarks for this business type; reviewed by the coach.</li>
       </ul>
       <h3>Three scenarios</h3>
@@ -188,10 +197,10 @@ const Docs = (() => {
       <h3>Years in total (expected)</h3>${rowsOf(f.p.years, '')}
 
       <h2>10. Risks and responses</h2>
-      <table><tr><th>Risk</th><th style="text-align:left">Response</th></tr>${(s.risks || []).filter(r => r.risk).map(r => `<tr><td>${e(r.risk)}</td><td style="text-align:left">${e(r.plan)}</td></tr>`).join('')}</table>
+      <table class="wrap"><tr><th>Risk</th><th style="text-align:left">Response</th></tr>${(s.risks || []).filter(r => r.risk).map(r => `<tr><td>${e(r.risk)}</td><td style="text-align:left">${e(r.plan)}</td></tr>`).join('')}</table>
 
       <h2>11. Investment terms and reporting</h2>
-      <p>${dealTerms(s)}</p><p>Expected returned within 3 years: ${both(s, f.p.totalPaid)} (${f.p.investorMultiple.toFixed(2)}×)${f.p.outstanding > 1 ? `; ${both(s, f.p.outstanding)} still due after year 3` : ''}. Bad-year case: ${both(s, sc[1].totalPaid)}.</p>
+      <p>${dealTerms(s)}</p><p>Expected returned within 3 years: ${both(s, f.p.totalPaid)} (${f.p.investorMultiple.toFixed(2)}×)${f.p.outstanding > 1 ? `; ${both(s, f.p.outstanding)} still due after year 3` : ''}. In the bad case: ${both(s, sc[1].totalPaid)}.</p>${sc[1].years[2].net < 0 ? `<p><strong>Honest note:</strong> in the bad case the business still loses money in year 3. The builder's responses are in the risks section; the investor should weigh this before committing.</p>` : ''}
       <p><strong>Reporting:</strong> every month, on ${e(s.reportDay || 'the 5th')}, the builder sends sales, costs, profit, cash in hand, the payment made, and a photo of the record book.</p>
 
       ${s.includeImpact !== false ? `<h2>12. Impact</h2><p>The builder's work needs ${both(s, s.monthlyNeed)} a month. Current income is ${both(s, s.currentIncome)}. In the expected case the business brings the builder enough to close the gap from month ${f.p.sustainMonth || '(not within 3 years)'}.</p>` : ''}
